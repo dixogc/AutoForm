@@ -1,0 +1,11 @@
+paddlepaddle==3.3.0
+paddleocr
+fastapi
+uvicorn[standard]
+python-multipart
+opencv-python-headless
+Pillow
+pydantic
+numpy
+# Respaldo opcional (requiere además: sudo apt install tesseract-ocr tesseract-ocr-spa)
+pytesseract
