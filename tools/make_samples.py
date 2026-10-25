@@ -6,7 +6,7 @@ import argparse, json, os, random, sys
 import cv2, numpy as np
 from PIL import Image, ImageDraw, ImageFont
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-from extractor import digito_verificador_curp
+from app.services.extractor import digito_verificador_curp
 
 NOMBRES = ["JUAN CARLOS", "MARIA FERNANDA", "JOSE LUIS", "ANA KAREN", "DAVID EDUARDO", "LUCIA", "MIGUEL ANGEL", "DIANA XOCHITL"]
 APELLIDOS = ["RODRIGUEZ", "HERNANDEZ", "GARCIA", "MARTINEZ", "LOPEZ", "GONZALEZ", "PEREZ", "SANCHEZ", "RAMIREZ", "TORRES"]

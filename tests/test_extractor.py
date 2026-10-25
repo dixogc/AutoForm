@@ -3,8 +3,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
 os.environ["OCR_ENGINE"] = "tesseract"
 from PIL import Image, ImageDraw, ImageFont
 from fastapi.testclient import TestClient
-from extractor import extract_structured, digito_verificador_curp, curp_valida
-from ocr_engine import OcrLine
+from app.services.extractor import extract_structured, digito_verificador_curp, curp_valida
+from app.models import OcrLine
 from main import app
 
 B = "ROHD950312HDFDRV0"

@@ -10,8 +10,8 @@ Métrica clave: ERROR SILENCIOSO = campo mal leído que el sistema marcó "ok" (
 """
 import json, os, sys, time
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-from extractor import extract_structured, norm
-from ocr_engine import extract_lines
+from app.services.extractor import extract_structured, norm
+from app.services.ocr_engine import extract_lines
 
 def main(carpeta):
     labels = json.load(open(os.path.join(carpeta, "labels.json"), encoding="utf-8"))

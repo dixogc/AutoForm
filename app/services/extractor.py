@@ -15,9 +15,7 @@ import unicodedata
 from datetime import date
 from typing import Dict, List, Optional
 
-from pydantic import BaseModel
-
-from ocr_engine import OcrLine
+from app.models import ExtractionResult, FieldInfo, OcrLine
 
 ESTADOS = ("AS BC BS CC CL CM CS CH DF DG GT GR HG JC MC MN MS NT NL OC PL QT QR "
            "SP SL SR TC TS TL VZ YN ZS NE").split()
@@ -34,23 +32,6 @@ ETIQUETAS = {"NOMBRE", "DOMICILIO", "FECHA", "CLAVE", "CURP", "SEXO", "ANO", "RE
              "ELECTORAL", "CREDENCIAL", "VOTAR", "MEXICO", "EDAD", "FOLIO", "NACIMIENTO", "APELLIDO",
              "PATERNO", "MATERNO", "CALLE", "COL", "CP"}
 UMBRAL_OK = 0.80
-
-
-class FieldInfo(BaseModel):
-    value: Optional[str] = None
-    confidence: Optional[float] = None
-    status: str = "no_detectado"      # ok | revisar | no_detectado
-    note: Optional[str] = None
-
-
-class ExtractionResult(BaseModel):
-    fields: Dict[str, Optional[str]]
-    details: Dict[str, FieldInfo]
-    confidence: float
-    requires_review: bool
-    warnings: List[str]
-    raw_text: str
-    engine: str = ""
 
 
 # ------------------------------------------------------------------ utilidades

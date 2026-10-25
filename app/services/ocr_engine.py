@@ -12,18 +12,13 @@ Variables de entorno:
 """
 import logging
 import os
-from dataclasses import dataclass
 
 import cv2
 import numpy as np
 
+from app.models import OcrLine
+
 log = logging.getLogger("ocr")
-
-
-@dataclass
-class OcrLine:
-    text: str
-    score: float  # 0..1
 
 
 _paddle = None
