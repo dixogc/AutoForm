@@ -1,20 +1,23 @@
-# Cómo abrir y comprobar que funciona
+# Medir la eficacia
 
-1. Instalar:   pip install -r requirements.txt     (y opcional: sudo apt install tesseract-ocr tesseract-ocr-spa)
-2. Iniciar:    python main.py
-3. Abrir en el navegador:  http://127.0.0.1:8000     (NO abrir index.html con doble clic)
-4. Verificar:  http://127.0.0.1:8000/health  debe responder {"status":"ok"}
+Para instalar y arrancar el proyecto, vea [README.md](README.md). Ejecute primero `.\run.ps1 setup` para tener el entorno listo; los comandos de abajo usan el Python de `.venv`.
 
-## Medir la eficacia
 Con datos sintéticos (personas ficticias, 3 niveles de deterioro):
-    python tools/make_samples.py -n 10 --out data/samples
-    python tools/benchmark.py data/samples/limpio
-    python tools/benchmark.py data/samples/medio
-    python tools/benchmark.py data/samples/dificil
+
+    .venv\Scripts\python.exe tools/make_samples.py -n 10 --out data/samples
+    .venv\Scripts\python.exe tools/benchmark.py data/samples/limpio
+    .venv\Scripts\python.exe tools/benchmark.py data/samples/medio
+    .venv\Scripts\python.exe tools/benchmark.py data/samples/dificil
+
+Nota: `make_samples.py` usa una fuente con ruta de Linux y hoy falla en Windows (problema conocido).
 
 Con documentos REALES: ponga las fotos en una carpeta con un labels.json con los datos correctos:
+
     {"foto1.jpg": {"curp": "...", "nombre": "...", "apellido_paterno": "...", "apellido_materno": "...",
                    "fecha_nacimiento": "DD/MM/AAAA", "clave_elector": "...", "sexo": "H"}}
-    python tools/benchmark.py mi_carpeta
-Use OCR_ENGINE=paddle para forzar PaddleOCR y comparar contra OCR_ENGINE=tesseract.
+    .venv\Scripts\python.exe tools/benchmark.py mi_carpeta
+
+Las carpetas dentro de `data/` no se suben a git (pueden contener datos personales).
+
+Para comparar motores: `$env:OCR_ENGINE = "paddle"` o `$env:OCR_ENGINE = "tesseract"` antes del benchmark.
 Métrica clave: "error silencioso" (campo mal leído marcado como OK). Debe ser 0%.

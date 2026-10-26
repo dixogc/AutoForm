@@ -1,11 +1,11 @@
 paddlepaddle==3.3.0
-paddleocr
-fastapi
-uvicorn[standard]
-python-multipart
-opencv-python-headless
-Pillow
-pydantic
-numpy
-# Respaldo opcional (requiere además: sudo apt install tesseract-ocr tesseract-ocr-spa)
-pytesseract
+paddleocr==3.7.0
+fastapi==0.162.0
+uvicorn[standard]==0.54.0
+python-multipart==0.0.32
+opencv-python-headless==5.0.0.93
+Pillow==13.0.0
+pydantic==2.14.1
+numpy==2.3.5
+# Respaldo opcional (requiere además el programa Tesseract con el idioma español; ver README.md)
+pytesseract==0.3.13
