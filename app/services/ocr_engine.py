@@ -7,8 +7,12 @@ Cambios clave respecto a la versión anterior:
 - Si PaddleOCR no puede iniciar (sin red para bajar modelos, etc.), usa Tesseract.
 
 Variables de entorno:
-  OCR_ENGINE  auto (defecto) | paddle | tesseract
-  OCR_DEVICE  cpu (defecto) | gpu
+  OCR_ENGINE   auto (defecto) | paddle | tesseract
+  OCR_DEVICE   cpu (defecto) | gpu
+  OCR_MODELOS  rapido (defecto, modelos "mobile": ~6 s por imagen en CPU) | preciso (modelos "medium": ~30 s)
+  OCR_PASOS    pasos de preprocesado activos, separados por coma (defecto: recorte; también enderezar, nitidez).
+               'orientacion' agrega la corrección de fotos giradas 90/180° de PaddleOCR (descarga un modelo extra).
+               Sirve para medir con tools/benchmark.py cuánto aporta cada paso.
 """
 import logging
 import os
@@ -20,27 +24,111 @@ from app.models import OcrLine
 
 log = logging.getLogger("ocr")
 
+MODELOS = {
+    "rapido": ("PP-OCRv5_mobile_det", "latin_PP-OCRv5_mobile_rec"),   # 'latin' cubre el español
+    "preciso": ("PP-OCRv6_medium_det", "PP-OCRv6_medium_rec"),        # los que elige lang="es"
+}
+# Medido con tools/benchmark.py (sintético): 'recorte' sube 'foto' de 97% a 100%; 'enderezar' bajó
+# 'dificil' de 92.9% a 90% y 'nitidez' no cambió nada, así que quedan desactivados (se activan con OCR_PASOS).
+PASOS_DEFECTO = "recorte"
 
 _paddle = None
 _paddle_error = None
 
 
+def pasos_activos() -> set[str]:
+    return {p.strip() for p in os.getenv("OCR_PASOS", PASOS_DEFECTO).lower().split(",") if p.strip()}
+
+
 # ---------------------------------------------------------------- preprocesado
 def decodificar(image_bytes: bytes) -> np.ndarray:
+    # imdecode ya aplica la rotación EXIF de las fotos de celular
     img = cv2.imdecode(np.frombuffer(image_bytes, np.uint8), cv2.IMREAD_COLOR)
     if img is None:
-        raise ValueError("No se pudo decodificar la imagen (use JPG o PNG).")
+        raise ValueError("No pudimos abrir la imagen; puede estar dañada o en un formato no compatible (usa JPG o PNG).")
     return img
 
 
+def _ordenar_esquinas(p: np.ndarray) -> np.ndarray:
+    """4 puntos -> [arriba-izq, arriba-der, abajo-der, abajo-izq]."""
+    s, d = p.sum(axis=1), np.diff(p, axis=1).ravel()
+    return np.float32([p[np.argmin(s)], p[np.argmin(d)], p[np.argmax(s)], p[np.argmax(d)]])
+
+
+def recortar_documento(img: np.ndarray) -> np.ndarray:
+    """Foto de celular: si se ve un documento (cuadrilátero grande sobre un fondo), lo recorta
+    y corrige la perspectiva. Si no hay un contorno claro, devuelve la imagen sin cambios."""
+    h, w = img.shape[:2]
+    esc = 800 / max(h, w)
+    peq = cv2.resize(img, None, fx=esc, fy=esc, interpolation=cv2.INTER_AREA) if esc < 1 else img
+    esc = min(esc, 1)
+    gris = cv2.GaussianBlur(cv2.cvtColor(peq, cv2.COLOR_BGR2GRAY), (5, 5), 0)
+    bordes = cv2.dilate(cv2.Canny(gris, 50, 150), np.ones((5, 5), np.uint8))
+    contornos, _ = cv2.findContours(bordes, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    area_img = peq.shape[0] * peq.shape[1]
+    for c in sorted(contornos, key=cv2.contourArea, reverse=True)[:5]:
+        aprox = cv2.approxPolyDP(c, 0.02 * cv2.arcLength(c, True), True)
+        area = cv2.contourArea(aprox)
+        # >20%: es el documento y no una mancha; <95%: si ocupa toda la imagen ya está recortado
+        if len(aprox) == 4 and cv2.isContourConvex(aprox) and 0.2 * area_img < area < 0.95 * area_img:
+            esq = _ordenar_esquinas(aprox.reshape(4, 2).astype(np.float32) / esc)
+            ancho = int(max(np.linalg.norm(esq[0] - esq[1]), np.linalg.norm(esq[3] - esq[2])))
+            alto = int(max(np.linalg.norm(esq[0] - esq[3]), np.linalg.norm(esq[1] - esq[2])))
+            destino = np.float32([[0, 0], [ancho - 1, 0], [ancho - 1, alto - 1], [0, alto - 1]])
+            return cv2.warpPerspective(img, cv2.getPerspectiveTransform(esq, destino), (ancho, alto))
+    return img
+
+
+def angulo_texto(img: np.ndarray) -> float:
+    """Inclinación de los renglones en grados (positivo = girado en sentido antihorario)."""
+    gris = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+    bn = cv2.threshold(gris, 0, 255, cv2.THRESH_BINARY_INV + cv2.THRESH_OTSU)[1]
+    # unir las letras de cada renglón en una franja horizontal
+    franjas = cv2.morphologyEx(bn, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_RECT, (25, 3)))
+    contornos, _ = cv2.findContours(franjas, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    angulos = []
+    for c in contornos:
+        (_, _), (rw, rh), a = cv2.minAreaRect(c)
+        if rw < rh:
+            rw, rh, a = rh, rw, a - 90
+        if rw > 5 * rh and rw > 0.1 * img.shape[1]:   # solo franjas largas y delgadas (renglones)
+            angulos.append(a)
+    return -float(np.median(angulos)) if len(angulos) >= 3 else 0.0
+
+
+def enderezar(img: np.ndarray) -> np.ndarray:
+    """Corrige inclinaciones leves (1-15°). Giros mayores los maneja 'orientacion'."""
+    a = angulo_texto(img)
+    if not 1 <= abs(a) <= 15:
+        return img
+    h, w = img.shape[:2]
+    M = cv2.getRotationMatrix2D((w / 2, h / 2), -a, 1)
+    return cv2.warpAffine(img, M, (w, h), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
+
+
+def dar_nitidez(img: np.ndarray, umbral: float = 150.0) -> np.ndarray:
+    """Si la foto está borrosa (poca variación del Laplaciano), realza los bordes (unsharp mask)."""
+    if cv2.Laplacian(cv2.cvtColor(img, cv2.COLOR_BGR2GRAY), cv2.CV_64F).var() >= umbral:
+        return img
+    return cv2.addWeighted(img, 1.6, cv2.GaussianBlur(img, (0, 0), 3), -0.6, 0)
+
+
 def preprocesar(img: np.ndarray) -> np.ndarray:
-    """Tamaño razonable + contraste local. NO se binariza: a Paddle le sirve más el color/gris."""
+    """Recorte + tamaño razonable + inclinación + nitidez + contraste local.
+    NO se binariza: a Paddle le sirve más el color/gris."""
+    pasos = pasos_activos()
+    if "recorte" in pasos:
+        img = recortar_documento(img)
     h, w = img.shape[:2]
     largo = max(h, w)
     if largo < 1400:                      # letra muy pequeña -> agrandar
         img = cv2.resize(img, None, fx=1400 / largo, fy=1400 / largo, interpolation=cv2.INTER_CUBIC)
     elif largo > 2400:                    # fotos de celular enormes -> reducir
         img = cv2.resize(img, None, fx=2400 / largo, fy=2400 / largo, interpolation=cv2.INTER_AREA)
+    if "enderezar" in pasos:
+        img = enderezar(img)
+    if "nitidez" in pasos:
+        img = dar_nitidez(img)
     lab = cv2.cvtColor(img, cv2.COLOR_BGR2LAB)
     l, a, b = cv2.split(lab)
     l = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8)).apply(l)
@@ -56,16 +144,23 @@ def _get_paddle():
         raise RuntimeError(_paddle_error)
     try:
         from paddleocr import PaddleOCR
-        log.info("Cargando PaddleOCR (la primera vez descarga modelos; requiere internet)...")
+        det, rec = MODELOS.get(os.getenv("OCR_MODELOS", "rapido").lower(), MODELOS["rapido"])
+        log.info("Cargando PaddleOCR %s + %s (la primera vez descarga modelos; requiere internet)...", det, rec)
         _paddle = PaddleOCR(
-            lang="es",
+            text_detection_model_name=det,
+            text_recognition_model_name=rec,
             device=os.getenv("OCR_DEVICE", "cpu"),
-            use_doc_orientation_classify=False,   # más rápido y evita descargar 2 modelos extra
+            use_doc_orientation_classify="orientacion" in pasos_activos(),
             use_doc_unwarping=False,
             use_textline_orientation=False,
             # Evita el error "ConvertPirAttribute2RuntimeAttribute not support" de Paddle 3.x en CPU
-            # (falla del modo acelerado MKL-DNN). Un poco más lento, pero estable.
+            # (falla del modo acelerado MKL-DNN; sigue fallando con paddlepaddle 3.3.0). Más lento, pero estable.
             enable_mkldnn=False,
+            cpu_threads=os.cpu_count() or 4,
+            # La detección trabaja sobre una copia de máx. 960 px: ~2x más rápido sin perder texto
+            # (el reconocimiento sigue usando la imagen a resolución completa).
+            text_det_limit_side_len=960,
+            text_det_limit_type="max",
         )
         return _paddle
     except Exception as e:  # noqa: BLE001
@@ -145,3 +240,9 @@ def extract_lines(image_bytes: bytes) -> tuple[list[OcrLine], str]:
         if err_paddle:
             msg = f"PaddleOCR falló [{err_paddle}] y {msg}"
         raise RuntimeError(msg) from e
+
+
+def precargar_modelos() -> None:
+    """Descarga (si faltan) y carga los modelos de PaddleOCR, para que después funcione sin internet.
+    La usa run.ps1 al preparar el entorno."""
+    _get_paddle()

@@ -1,6 +1,5 @@
 import io, os, sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
-os.environ["OCR_ENGINE"] = "tesseract"
 from PIL import Image, ImageDraw, ImageFont
 from fastapi.testclient import TestClient
 from app.services.extractor import extract_structured, digito_verificador_curp, curp_valida
@@ -10,6 +9,7 @@ from main import app
 B = "ROHD950312HDFDRV0"
 CURP = B + str(digito_verificador_curp(B))
 CLAVE = "RDHRDV95031209H100"
+FONT = r"C:\Windows\Fonts\arialbd.ttf"
 L = lambda t, s=0.95: OcrLine(t, s)
 CAMPOS = ["curp", "nombre", "apellido_paterno", "apellido_materno", "fecha_nacimiento", "clave_elector", "sexo"]
 
@@ -49,7 +49,7 @@ def test_no_detectado_y_sin_desbordar_nombre():
 
 def test_api_end_to_end():
     img = Image.new("RGB", (1000, 640), (235, 225, 230)); d = ImageDraw.Draw(img)
-    f = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 30)
+    f = ImageFont.truetype(FONT, 30)
     d.text((40, 140), "NOMBRE\nRODRIGUEZ\nHERNANDEZ\nDAVID EDUARDO", font=f, fill="black", spacing=10)
     d.text((40, 460), "CLAVE DE ELECTOR " + CLAVE, font=f, fill="black")
     d.text((40, 510), "CURP " + CURP, font=f, fill="black")

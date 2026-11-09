@@ -8,7 +8,9 @@ Luego abra **http://127.0.0.1:8000** en el navegador.
 
 Si PowerShell bloquea el script por la política de ejecución, use `run.cmd` (también funciona desde `cmd` o con doble clic).
 
-La primera vez el script crea el entorno e instala las dependencias (varios minutos). Las siguientes veces arranca directo.
+La primera vez el script crea el entorno, instala las dependencias y descarga los modelos de lectura (varios minutos, requiere internet). Las siguientes veces arranca directo y funciona sin internet.
+
+En la página eliges qué documento es (por ahora **CURP** o **INE**; Acta de Nacimiento y Comprobante de Domicilio vienen después), lo subes y revisas los datos. AutoForm lee **fotos (JPG/PNG) y PDF**. Un PDF original con texto (por ejemplo, la CURP descargada de gob.mx) se lee directo, sin OCR; las fotos y los escaneos pasan por el OCR, que recorta automáticamente el documento cuando la foto muestra la mesa o el fondo.
 
 ## Requisito único: Python 3.12
 
@@ -36,7 +38,8 @@ En VS Code: **F5** arranca el servidor con el depurador (configuración "AutoFor
 1. Si no existe `.venv`, busca Python 3.12 y lo crea.
 2. Instala `requirements-dev.txt` (que incluye `requirements.txt`) **solo si alguno de los dos cambió** desde la última instalación.
 3. Si pip falla, se detiene con un error y lo reintenta en la siguiente ejecución, en vez de dejar el entorno incompleto sin avisar.
-4. Ejecuta el servidor o los tests con el Python de `.venv`.
+4. Descarga los modelos de PaddleOCR la primera vez (si no hay internet, solo avisa y lo reintenta después).
+5. Ejecuta el servidor o los tests con el Python de `.venv`.
 
 ## Opcional
 
@@ -47,6 +50,8 @@ En VS Code: **F5** arranca el servidor con el depurador (configuración "AutoFor
 |---|---|
 | `OCR_ENGINE` | `auto` (defecto), `paddle`, `tesseract` |
 | `OCR_DEVICE` | `cpu` (defecto), `gpu` |
+| `OCR_MODELOS` | `rapido` (defecto, unos segundos por foto), `preciso` (modelos más grandes, ~5x más lento) |
+| `OCR_PASOS` | Pasos de preprocesado de fotos (defecto `recorte`; también `enderezar`, `nitidez`; ver [COMO_PROBAR.md](COMO_PROBAR.md)) |
 | `OCR_API_KEY` | Si se define, `/extract` exige el encabezado `X-API-Key` |
 | `CORS_ORIGINS` | Orígenes permitidos, separados por coma |
 | `HOST`, `PORT` | Dirección del servidor (defecto `127.0.0.1:8000`) |
@@ -63,8 +68,7 @@ En VS Code: **F5** arranca el servidor con el depurador (configuración "AutoFor
     Stop-Process -Id <PID>
     ```
   - O arranque en otro puerto: `$env:PORT = "8001"; .\run.ps1` y abra http://127.0.0.1:8001.
-- **La primera extracción tarda mucho:** PaddleOCR descarga sus modelos la primera vez (requiere internet).
+- **La primera lectura después de arrancar tarda más:** se cargan los modelos en memoria (unos segundos). Si nunca se descargaron, también los descarga (requiere internet).
 - **No abra `app/views/index.html` con doble clic:** la página debe abrirse desde el servidor.
-- **`test_api_end_to_end` falla en Windows** (`OSError: cannot open resource`): el test usa una fuente con ruta de Linux. Es un problema conocido; los demás tests deben pasar.
 
 Para medir la eficacia del OCR, vea [COMO_PROBAR.md](COMO_PROBAR.md).

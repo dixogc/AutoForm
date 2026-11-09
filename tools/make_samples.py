@@ -1,17 +1,19 @@
 """Genera expedientes SINTÉTICOS (personas ficticias) con distintos niveles de deterioro.
 Uso: python tools/make_samples.py -n 10 --out data/samples
-Crea data/samples/{limpio,medio,dificil}/*.png y labels.json (respuestas correctas).
+Crea data/samples/{limpio,medio,dificil,foto}/*.png y labels.json (respuestas correctas).
+'foto' simula una foto de celular: documento sobre una mesa, en perspectiva y algo borroso.
 """
 import argparse, json, os, random, sys
 import cv2, numpy as np
 from PIL import Image, ImageDraw, ImageFont
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from app.services.extractor import digito_verificador_curp
+from app.services.extractores.nombre_curp import codigo_nombre
 
 NOMBRES = ["JUAN CARLOS", "MARIA FERNANDA", "JOSE LUIS", "ANA KAREN", "DAVID EDUARDO", "LUCIA", "MIGUEL ANGEL", "DIANA XOCHITL"]
 APELLIDOS = ["RODRIGUEZ", "HERNANDEZ", "GARCIA", "MARTINEZ", "LOPEZ", "GONZALEZ", "PEREZ", "SANCHEZ", "RAMIREZ", "TORRES"]
 ESTADOS = ["DF", "JC", "NL", "PL", "GT", "VZ", "MC", "OC"]
-FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
+FONT = r"C:\Windows\Fonts\arialbd.ttf"
 VOC = "AEIOU"
 
 def cons(s):  # primera consonante interna
@@ -22,8 +24,8 @@ def persona(rng):
     pn = nom.split()[0]
     y, m, d = rng.randint(1985, 2008), rng.randint(1, 12), rng.randint(1, 28)
     sexo = rng.choice("HM"); est = rng.choice(ESTADOS)
-    vocal = next((c for c in pat[1:] if c in VOC), "X")
-    c17 = f"{pat[0]}{vocal}{mat[0]}{pn[0]}{y%100:02d}{m:02d}{d:02d}{sexo}{est}{cons(pat)}{cons(mat)}{cons(pn)}" + ("0" if y < 2000 else "A")
+    letras, consonantes = codigo_nombre(nom, pat, mat)   # reglas de RENAPO (JOSE LUIS -> LUIS, etc.)
+    c17 = f"{letras}{y%100:02d}{m:02d}{d:02d}{sexo}{est}{consonantes}" + ("0" if y < 2000 else "A")
     curp = c17 + str(digito_verificador_curp(c17))
     letras = (cons(pat) + cons(mat) + cons(pn) + pat[0] + mat[0] + pn[0])[:6]
     clave = f"{letras}{y%100:02d}{m:02d}{d:02d}{rng.randint(1,32):02d}{sexo}{rng.randint(100,999)}"
@@ -54,13 +56,29 @@ def degradar(img, nivel, rng):
     img = np.clip(img.astype(np.float32) * alfa + 40 * (1 - alfa) + np.random.default_rng(rng.randint(0, 9999)).normal(0, ruido, img.shape), 0, 255)
     return img.astype(np.uint8)
 
+def foto(img, rng):
+    """Documento sobre un fondo, en perspectiva (esquinas desplazadas), con desenfoque y algo de ruido."""
+    h, w = img.shape[:2]
+    H, W = int(h * 1.6), int(w * 1.4)
+    fondo = np.full((H, W, 3), (rng.randint(60, 110),) * 3, np.uint8)
+    x0, y0 = (W - w) // 2, (H - h) // 2
+    j = lambda: rng.uniform(-0.08, 0.08) * w
+    src = np.float32([[0, 0], [w, 0], [w, h], [0, h]])
+    dst = np.float32([[x0 + j(), y0 + j()], [x0 + w + j(), y0 + j()], [x0 + w + j(), y0 + h + j()], [x0 + j(), y0 + h + j()]])
+    M = cv2.getPerspectiveTransform(src, dst)
+    cv2.warpPerspective(img, M, (W, H), dst=fondo, borderMode=cv2.BORDER_TRANSPARENT)
+    fondo = cv2.GaussianBlur(fondo, (3, 3), 0)
+    ruido = np.random.default_rng(rng.randint(0, 9999)).normal(0, 6, fondo.shape)
+    return np.clip(fondo.astype(np.float32) + ruido, 0, 255).astype(np.uint8)
+
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(); ap.add_argument("-n", type=int, default=10); ap.add_argument("--out", default="data/samples")
     a = ap.parse_args(); rng = random.Random(7)
-    for nivel in ("limpio", "medio", "dificil"):
+    for nivel in ("limpio", "medio", "dificil", "foto"):
         d = os.path.join(a.out, nivel); os.makedirs(d, exist_ok=True); labels = {}
         for i in range(a.n):
             p = persona(rng); n = f"{nivel}_{i:02d}.png"
-            cv2.imwrite(os.path.join(d, n), degradar(dibujar(p), nivel, rng)); labels[n] = p
+            img = foto(dibujar(p), rng) if nivel == "foto" else degradar(dibujar(p), nivel, rng)
+            cv2.imwrite(os.path.join(d, n), img); labels[n] = p
         json.dump(labels, open(os.path.join(d, "labels.json"), "w"), indent=1, ensure_ascii=False)
     print("Listo:", a.out)

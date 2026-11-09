@@ -3,7 +3,10 @@ paddleocr==3.7.0
 fastapi==0.162.0
 uvicorn[standard]==0.54.0
 python-multipart==0.0.32
-opencv-python-headless==5.0.0.93
+# La misma OpenCV que instala PaddleX (dos paquetes de OpenCV chocan en la carpeta cv2)
+opencv-contrib-python==4.10.0.84
+# Lectura de PDF (capa de texto y conversión de páginas a imagen)
+PyMuPDF==1.28.2
 Pillow==13.0.0
 pydantic==2.14.1
 numpy==2.3.5

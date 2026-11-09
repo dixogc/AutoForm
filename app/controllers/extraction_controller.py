@@ -7,35 +7,48 @@ from fastapi.concurrency import run_in_threadpool
 from app.config import CAMPOS_VALIDOS_MAX, MAX_BYTES
 from app.controllers.dependencies import verificar_clave
 from app.models import ExtractionResult
-from app.services.extractor import extract_structured
-from app.services.ocr_engine import extract_lines
+from app.services.entrada import leer_documento
+from app.services.extractores.registro import DOCUMENTOS, TIPO_DEFECTO, campos_de, extraer
 
 log = logging.getLogger("autoform")
 
 router = APIRouter()
 
+TIPOS_ACEPTADOS = ("image/", "application/pdf")
+
+
+@router.get("/documentos")
+def documentos():
+    """Tipos de documento que se pueden leer y los datos que trae cada uno (la página arma el formulario con esto)."""
+    return [{"tipo": t, "nombre": d["nombre"], "campos": [{"clave": k, "etiqueta": e} for k, e in d["campos"]]}
+            for t, d in DOCUMENTOS.items()]
+
 
 @router.post("/extract", response_model=ExtractionResult, dependencies=[Depends(verificar_clave)])
-async def extract_from_image(file: UploadFile = File(...), fields: str = Form(...)):
-    if not (file.content_type or "").startswith("image/"):
-        raise HTTPException(400, "Solo se aceptan imágenes (JPG/PNG)")
+async def extract_from_image(file: UploadFile = File(...), fields: str | None = Form(None),
+                             tipo: str = Form(TIPO_DEFECTO)):
+    if tipo not in DOCUMENTOS:
+        raise HTTPException(400, "Elige qué tipo de documento es.")
+    if not (file.content_type or "").startswith(TIPOS_ACEPTADOS):
+        raise HTTPException(400, "Ese tipo de archivo no se puede leer. Sube una foto (JPG o PNG) o un PDF.")
     try:
-        requested = json.loads(fields)
+        requested = json.loads(fields) if fields is not None else campos_de(tipo)
         assert isinstance(requested, list) and requested and len(requested) <= CAMPOS_VALIDOS_MAX
         requested = [str(x) for x in requested]
     except Exception:
-        raise HTTPException(400, 'fields debe ser una lista JSON no vacía, p. ej. ["curp","nombre"]')
+        raise HTTPException(400, "Elige al menos un dato para extraer.")
 
     data = await file.read(MAX_BYTES + 1)
     if len(data) > MAX_BYTES:
-        raise HTTPException(413, "Imagen demasiado grande (máx. 10 MB)")
+        raise HTTPException(413, "El archivo pesa más de 10 MB. Prueba con una foto de menor resolución o un PDF más ligero.")
 
     try:
-        # El OCR es CPU-intensivo: en un hilo aparte para no congelar el servidor
-        lines, engine = await run_in_threadpool(extract_lines, data)
+        # La lectura (OCR) es CPU-intensiva: en un hilo aparte para no congelar el servidor
+        lines, engine = await run_in_threadpool(leer_documento, data, file.content_type)
     except ValueError as e:
-        raise HTTPException(400, str(e))
-    except Exception as e:
-        log.exception("Fallo del OCR")
-        raise HTTPException(500, f"No se pudo procesar la imagen. Motivo: {str(e)[:600]}")
-    return extract_structured(lines, requested, engine)
+        raise HTTPException(400, f"{e} Prueba con otro archivo.")
+    except Exception:
+        log.exception("Fallo al leer el documento")
+        raise HTTPException(500, "Algo salió mal al leer el documento. Inténtalo de nuevo; si sigue pasando, "
+                                 "revisa los mensajes en la ventana donde se ejecuta AutoForm.")
+    return extraer(tipo, lines, requested, engine)

@@ -66,6 +66,20 @@ function Preparar-Entorno {
         }
         Set-Content -Path $HashFile -Value $hash -Encoding ascii
     }
+
+    # Modelos de PaddleOCR: se descargan una vez para que AutoForm funcione sin internet.
+    # Si falla (sin conexión), solo avisa y se reintenta en la siguiente ejecución.
+    $modelos = if ($env:OCR_MODELOS) { $env:OCR_MODELOS } else { "rapido" }
+    $marcaModelos = Join-Path $Venv ".modelos-$modelos"
+    if (-not (Test-Path $marcaModelos)) {
+        Write-Host "Descargando los modelos de lectura (solo la primera vez) ..." -ForegroundColor Cyan
+        & $VenvPython -c "from app.services.ocr_engine import precargar_modelos; precargar_modelos()"
+        if ($LASTEXITCODE -eq 0) {
+            Set-Content -Path $marcaModelos -Value "ok" -Encoding ascii
+        } else {
+            Write-Host "AVISO: no se pudieron descargar los modelos (¿sin internet?). Se reintentará la próxima vez." -ForegroundColor Yellow
+        }
+    }
 }
 
 if ($Comando -notin @("server", "test", "setup")) {

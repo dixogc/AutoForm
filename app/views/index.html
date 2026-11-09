@@ -2,82 +2,129 @@
 <html lang="es">
 <head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>AutoForm - Extracción de documentos</title>
+<title>AutoForm - Lectura de documentos</title>
 <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
 <style>
  body{background:#f0f4f8}.card{border:none;border-radius:16px;box-shadow:0 10px 30px rgba(0,0,0,.08)}
- .preview-img{max-height:260px;border-radius:12px;border:2px dashed #dee2e6}
+ .preview{max-height:260px;width:100%;border-radius:12px;border:2px dashed #dee2e6;object-fit:contain}
+ object.preview{height:260px}
+ .tips li{margin-bottom:.15rem}
 </style>
 </head>
 <body>
 <div class="container py-5">
- <div id="fileWarn" class="alert alert-danger d-none"><strong>Abrió el archivo directamente.</strong> Así no se puede conectar con el servidor.
-  Inicie el servidor (<code>python main.py</code>) y abra <a href="http://127.0.0.1:8000">http://127.0.0.1:8000</a> en el navegador.</div>
- <div id="status" class="alert alert-secondary py-2 text-center">Comprobando servidor...</div>
+ <div id="status" class="alert alert-secondary py-2 text-center">Conectando con AutoForm…</div>
  <div class="text-center mb-5"><h1 class="fw-bold text-primary">AutoForm</h1>
-  <p class="text-muted fs-5">El OCR propone, usted confirma</p></div>
+  <p class="text-muted fs-5 mb-0">Sube un documento y te mostramos sus datos listos para revisar.</p></div>
  <div class="row g-4">
   <div class="col-lg-5"><div class="card p-4 h-100">
-   <h5 class="mb-3">1. Suba el documento</h5>
-   <input type="file" id="imageInput" class="form-control mb-2" accept="image/*">
-   <div class="form-text mb-3">Foto de frente, plana, sin reflejos y con buena luz. Es lo que más mejora la lectura.</div>
-   <div class="text-center mb-3"><img id="preview" class="preview-img img-fluid d-none" alt="Vista previa"></div>
-   <h5 class="mb-3">2. Campos a extraer</h5>
+   <h5 class="mb-3">1. ¿Qué documento es?</h5>
+   <select id="tipoSelect" class="form-select mb-4"><option value="">Cargando tipos de documento…</option></select>
+   <h5 class="mb-3">2. Sube tu documento</h5>
+   <input type="file" id="imageInput" class="form-control mb-2" accept="image/*,application/pdf">
+   <div class="form-text mb-2">Foto (JPG o PNG) o PDF, de hasta 10 MB.</div>
+   <ul class="tips small text-muted ps-3 mb-3">
+    <li>Si tienes el <b>PDF original</b> (por ejemplo, la CURP descargada de internet), úsalo: se lee mucho mejor que una foto.</li>
+    <li>Si tomas una foto: que se vea el documento completo, de frente, plano y con buena luz, sin reflejos.</li>
+   </ul>
+   <div id="previewBox" class="text-center mb-3 d-none"></div>
+   <h5 class="mb-3">3. ¿Qué datos necesitas?</h5>
    <div class="row g-2 mb-4" id="checks"></div>
-   <button id="processBtn" class="btn btn-primary w-100" disabled>Procesar documento</button>
+   <div id="formError" class="alert alert-warning py-2 d-none"></div>
+   <button id="processBtn" class="btn btn-primary w-100" disabled>Leer documento</button>
   </div></div>
   <div class="col-lg-7"><div class="card p-4 h-100">
-   <h5 class="mb-3">Resultados</h5>
+   <h5 class="mb-3">4. Revisa los datos</h5>
    <div id="loading" class="text-center py-5 d-none"><div class="spinner-border text-primary"></div>
-    <p class="mt-3">Analizando documento... (la primera vez puede tardar mientras se cargan los modelos)</p></div>
+    <p class="mt-3 mb-0">Leyendo tu documento…</p>
+    <p class="small text-muted">Puede tardar unos segundos. La primera vez del día tarda un poco más.</p></div>
+   <div id="errorBox" class="alert alert-danger d-none"></div>
    <div id="results" class="d-none">
-    <div class="d-flex justify-content-between mb-3"><span class="badge bg-secondary" id="meta"></span>
-     <button class="btn btn-sm btn-outline-secondary" id="copyBtn">Copiar datos</button></div>
-    <div id="warnings"></div><div id="fieldsResult" class="bg-light p-3 rounded"></div>
-    <pre id="rawText" class="small bg-light p-2 rounded mt-3" style="max-height:140px;overflow:auto"></pre></div>
-   <div id="placeholder" class="text-center text-muted py-5">Los datos extraídos aparecerán aquí</div>
+    <div class="d-flex justify-content-between align-items-center mb-3">
+     <span class="small text-muted" id="meta"></span>
+     <button class="btn btn-sm btn-outline-primary" id="copyBtn">Copiar datos</button></div>
+    <div id="warnings"></div>
+    <div id="fieldsResult" class="bg-light p-3 rounded"></div>
+    <p class="small text-muted mt-3 mb-1">
+     <span class="badge bg-success">Correcto</span> leído con seguridad ·
+     <span class="badge bg-warning text-dark">Revísalo</span> compáralo con el documento ·
+     <span class="badge bg-danger">No encontrado</span> llénalo a mano</p>
+    <details class="mt-2"><summary class="small text-muted">Ver el texto que se leyó del documento</summary>
+     <pre id="rawText" class="small bg-light p-2 rounded mt-2" style="max-height:160px;overflow:auto"></pre></details>
+   </div>
+   <div id="placeholder" class="text-center text-muted py-5">Aquí aparecerán los datos de tu documento.</div>
   </div></div>
  </div>
 </div>
 <script>
-const CAMPOS=[["curp","CURP",1],["nombre","Nombre(s)",1],["apellido_paterno","Apellido paterno",1],["apellido_materno","Apellido materno",1],
- ["fecha_nacimiento","Fecha de nacimiento",1],["sexo","Sexo",1],["clave_elector","Clave de elector",1]];
+let DOCS=[],ETIQUETA={};   // tipos de documento y sus campos, vienen de /documentos
+const MOTOR={"pdf-texto":"texto del PDF",paddle:"lectura de la imagen",tesseract:"lectura de la imagen (modo básico)"};
+const MAX_MB=10;
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-$("checks").innerHTML=CAMPOS.map(([v,l,c],i)=>`<div class="col-6"><div class="form-check"><input class="form-check-input field-check" type="checkbox" value="${v}" id="f${i}" ${c?"checked":""}><label class="form-check-label" for="f${i}">${l}</label></div></div>`).join("");
-let file=null;
-if(location.protocol==="file:"){$("fileWarn").classList.remove("d-none");$("processBtn").dataset.blocked="1"}
+const mostrar=(id,msg)=>{const el=$(id);if(msg){el.textContent=msg;el.classList.remove("d-none")}else el.classList.add("d-none")};
+function pintarCampos(){
+ const doc=DOCS.find(d=>d.tipo===$("tipoSelect").value);
+ ETIQUETA=Object.fromEntries((doc?.campos||[]).map(c=>[c.clave,c.etiqueta]));
+ $("checks").innerHTML=(doc?.campos||[]).map((c,i)=>`<div class="col-6"><div class="form-check"><input class="form-check-input field-check" type="checkbox" value="${esc(c.clave)}" id="f${i}" checked><label class="form-check-label" for="f${i}">${esc(c.etiqueta)}</label></div></div>`).join("");
+}
+async function cargarDocumentos(){
+ try{const r=await fetch("/documentos");if(!r.ok)throw 0;DOCS=await r.json();
+  $("tipoSelect").innerHTML=DOCS.map(d=>`<option value="${esc(d.tipo)}">${esc(d.nombre)}</option>`).join("");pintarCampos()}
+ catch(e){$("tipoSelect").innerHTML='<option value="">No disponible</option>';
+  mostrar("formError","AutoForm está corriendo una versión anterior. Ciérralo (Ctrl+C en su ventana) y vuelve a abrirlo con run.cmd; luego recarga esta página.")}
+}
+$("tipoSelect").addEventListener("change",()=>{pintarCampos();$("results").classList.add("d-none");$("placeholder").classList.remove("d-none")});
+let file=null,previewUrl=null;
 const DIRECTO=location.protocol==="file:";
 async function comprobar(){
  const st=$("status");
  if(DIRECTO){st.className="alert alert-danger py-2 text-center";
-  st.innerHTML="Abrió el archivo directamente. Inicie el servidor (<code>python main.py</code>) y abra <b>http://127.0.0.1:8000</b> en el navegador.";$("processBtn").disabled=true;return}
- try{const r=await fetch("/health");const d=await r.json();
-  st.className="alert alert-success py-2 text-center";st.textContent="Servidor conectado ("+d.status+")"}
- catch(e){st.className="alert alert-danger py-2 text-center";st.textContent="No hay conexión con el servidor. ¿Está corriendo python main.py?"}
+  st.innerHTML="Abriste esta página directamente desde la carpeta, y así no funciona. Inicia AutoForm con <code>run.cmd</code> y entra a <b>http://127.0.0.1:8000</b>.";return}
+ try{const r=await fetch("/health");if(!r.ok)throw 0;
+  st.className="alert alert-success py-2 text-center";st.textContent="Todo listo para leer documentos."}
+ catch(e){st.className="alert alert-danger py-2 text-center";st.innerHTML="AutoForm no está encendido. Inícialo con <code>run.cmd</code> y vuelve a cargar esta página."}
 }
-comprobar();
-$("imageInput").addEventListener("change",e=>{file=e.target.files[0];if(!file)return;
- const r=new FileReader();r.onload=ev=>{$("preview").src=ev.target.result;$("preview").classList.remove("d-none")};r.readAsDataURL(file);if(!DIRECTO)$("processBtn").disabled=false});
-const BADGE={ok:["bg-success","OK"],revisar:["bg-warning text-dark","Revisar"],no_detectado:["bg-danger","No detectado"]};
+comprobar();if(!DIRECTO)cargarDocumentos();
+$("imageInput").addEventListener("change",e=>{
+ file=e.target.files[0];mostrar("formError");const box=$("previewBox");
+ if(previewUrl)URL.revokeObjectURL(previewUrl);previewUrl=null;box.classList.add("d-none");box.innerHTML="";
+ if(!file){$("processBtn").disabled=true;return}
+ const esPdf=file.type==="application/pdf";
+ if(!esPdf&&!file.type.startsWith("image/")){mostrar("formError","Ese tipo de archivo no se puede leer. Elige una foto (JPG o PNG) o un PDF.");file=null;$("processBtn").disabled=true;return}
+ if(file.size>MAX_MB*1024*1024){mostrar("formError",`El archivo pesa más de ${MAX_MB} MB. Prueba con una foto de menor resolución o un PDF más ligero.`);file=null;$("processBtn").disabled=true;return}
+ previewUrl=URL.createObjectURL(file);
+ box.innerHTML=esPdf
+  ?`<object class="preview" data="${previewUrl}" type="application/pdf"><p class="text-muted small">📄 ${esc(file.name)}</p></object>`
+  :`<img class="preview" src="${previewUrl}" alt="Vista previa del documento">`;
+ box.classList.remove("d-none");$("processBtn").disabled=DIRECTO});
+const BADGE={ok:["bg-success","Correcto"],revisar:["bg-warning text-dark","Revísalo"],no_detectado:["bg-danger","No encontrado"]};
 $("processBtn").addEventListener("click",async()=>{
  const fields=[...document.querySelectorAll(".field-check:checked")].map(c=>c.value);
- if(!fields.length)return alert("Seleccione al menos un campo");
+ if(!fields.length)return mostrar("formError","Elige al menos un dato para extraer.");
+ mostrar("formError");mostrar("errorBox");
  $("placeholder").classList.add("d-none");$("results").classList.add("d-none");$("loading").classList.remove("d-none");$("processBtn").disabled=true;
- const fd=new FormData();fd.append("file",file);fd.append("fields",JSON.stringify(fields));
+ const fd=new FormData();fd.append("file",file);fd.append("fields",JSON.stringify(fields));fd.append("tipo",$("tipoSelect").value);
  try{
   const res=await fetch("/extract",{method:"POST",body:fd});const d=await res.json();
-  if(!res.ok)throw new Error(typeof d.detail==="string"?d.detail:"Error");
-  $("meta").textContent=`Confianza ${Math.round(d.confidence*100)}% · motor ${d.engine}`;
+  if(!res.ok)throw new Error(typeof d.detail==="string"?d.detail:"No pudimos leer el documento. Inténtalo de nuevo.");
+  const motor=Object.entries(MOTOR).find(([k])=>(d.engine||"").startsWith(k));
+  $("meta").textContent=`Seguridad de la lectura: ${Math.round(d.confidence*100)}%`+(motor?` · Leído desde el ${motor[1]}`:"");
   $("warnings").innerHTML=d.warnings.map(w=>`<div class="alert alert-warning py-2">${esc(w)}</div>`).join("");
   $("fieldsResult").innerHTML=Object.entries(d.details).map(([k,i])=>{const [cls,txt]=BADGE[i.status];
-   return `<div class="mb-2"><span class="badge ${cls} me-2">${txt}</span><strong>${esc(k)}:</strong> ${i.value?esc(i.value):'<span class="text-danger">No detectado</span>'}
+   return `<div class="mb-2"><span class="badge ${cls} me-2">${txt}</span><strong>${esc(ETIQUETA[k]||k)}:</strong> ${i.value?esc(i.value):'<span class="text-muted">—</span>'}
    ${i.confidence!=null?`<small class="text-muted">(${Math.round(i.confidence*100)}%)</small>`:""}${i.note?`<div class="small text-muted ms-1">${esc(i.note)}</div>`:""}</div>`}).join("");
-  $("rawText").textContent=d.raw_text||"";
+  $("fieldsResult").dataset.copia=Object.entries(d.details).map(([k,i])=>`${ETIQUETA[k]||k}: ${i.value??""}`).join("\n");
+  $("rawText").textContent=d.raw_text||"(No se leyó texto)";
   $("loading").classList.add("d-none");$("results").classList.remove("d-none");
- }catch(err){alert(err instanceof TypeError?"No se pudo conectar con el servidor. Verifique que python main.py siga corriendo y que abrió http://127.0.0.1:8000":"Error: "+err.message);$("loading").classList.add("d-none");$("placeholder").classList.remove("d-none")}
- finally{$("processBtn").disabled=false}
+ }catch(err){
+  mostrar("errorBox",err instanceof TypeError?"Se perdió la conexión con AutoForm. Revisa que siga abierto (run.cmd) y vuelve a intentarlo.":err.message);
+  $("loading").classList.add("d-none");$("placeholder").classList.remove("d-none")}
+ finally{$("processBtn").disabled=!file}
 });
-$("copyBtn").addEventListener("click",()=>{navigator.clipboard.writeText($("fieldsResult").innerText);alert("Datos copiados")});
+$("copyBtn").addEventListener("click",async()=>{const b=$("copyBtn");
+ try{await navigator.clipboard.writeText($("fieldsResult").dataset.copia||"");b.textContent="¡Copiado!"}
+ catch(e){b.textContent="No se pudo copiar"}
+ setTimeout(()=>b.textContent="Copiar datos",1800)});
 </script>
 </body></html>
