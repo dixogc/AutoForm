@@ -9,6 +9,10 @@
  .preview{max-height:260px;width:100%;border-radius:12px;border:2px dashed #dee2e6;object-fit:contain}
  object.preview{height:260px}
  .tips li{margin-bottom:.15rem}
+ .campo .valor{text-transform:uppercase}
+ .campo .valor::placeholder{text-transform:none}
+ .campo .valor.revisar{border-color:#ffc107;background:#fffbea}
+ .campo .valor.faltante{border-color:#dc3545}
 </style>
 </head>
 <body>
@@ -44,11 +48,13 @@
      <span class="small text-muted" id="meta"></span>
      <button class="btn btn-sm btn-outline-primary" id="copyBtn">Copiar datos</button></div>
     <div id="warnings"></div>
+    <div id="pendientes" class="alert py-2 small"></div>
     <div id="fieldsResult" class="bg-light p-3 rounded"></div>
     <p class="small text-muted mt-3 mb-1">
      <span class="badge bg-success">Correcto</span> leído con seguridad ·
-     <span class="badge bg-warning text-dark">Revísalo</span> compáralo con el documento ·
-     <span class="badge bg-danger">No encontrado</span> llénalo a mano</p>
+     <span class="badge bg-warning text-dark">Revísalo</span> compáralo con el documento; si está bien, presiona <b>Está bien</b> ·
+     <span class="badge bg-danger">No encontrado</span> escríbelo, o presiona <b>No aplica</b> si el documento no lo trae.
+     Puedes corregir cualquier dato escribiendo sobre él.</p>
     <details class="mt-2"><summary class="small text-muted">Ver el texto que se leyó del documento</summary>
      <pre id="rawText" class="small bg-light p-2 rounded mt-2" style="max-height:160px;overflow:auto"></pre></details>
    </div>
@@ -98,7 +104,67 @@ $("imageInput").addEventListener("change",e=>{
   ?`<object class="preview" data="${previewUrl}" type="application/pdf"><p class="text-muted small">📄 ${esc(file.name)}</p></object>`
   :`<img class="preview" src="${previewUrl}" alt="Vista previa del documento">`;
  box.classList.remove("d-none");$("processBtn").disabled=DIRECTO});
-const BADGE={ok:["bg-success","Correcto"],revisar:["bg-warning text-dark","Revísalo"],no_detectado:["bg-danger","No encontrado"]};
+// --- Datos editables: el OCR propone, tú confirmas -------------------------------------------
+const BADGE={ok:["bg-success","Correcto"],revisar:["bg-warning text-dark","Revísalo"],no_detectado:["bg-danger","No encontrado"],
+ confirmado:["bg-success","Revisado por ti"],corregido:["bg-primary","Corregido por ti"],escrito:["bg-primary","Escrito por ti"],
+ vacio:["bg-secondary","Sin dato"],invalido:["bg-danger","Formato no válido"]};
+const PENDIENTE=new Set(["revisar","no_detectado","invalido"]);
+let CAMPOS={};   // clave -> {original, inicial (estado que dio el OCR), estado, confirmado}
+const ALFABETO="0123456789ABCDEFGHIJKLMNÑOPQRSTUVWXYZ";
+const digitoCurp=c=>{let s=0;for(let i=0;i<17;i++)s+=ALFABETO.indexOf(c[i])*(18-i);return(10-s%10)%10};
+const fechaValida=t=>{const m=/^(\d{2})\/(\d{2})\/(\d{4})$/.exec(t);if(!m)return false;
+ const d=new Date(+m[3],m[2]-1,+m[1]);return d.getDate()===+m[1]&&d.getMonth()===m[2]-1&&d.getFullYear()===+m[3]};
+// Revisión de formato mientras escribes (mismas reglas que el servidor): devuelve el error o null
+const FORMATO={
+ curp:v=>!/^[A-Z][AEIOUX][A-Z]{2}\d{6}[HMX][A-Z]{2}[B-DF-HJ-NP-TV-Z]{3}[A-Z\d]\d$/.test(v)?"No tiene el formato de una CURP (18 letras y números).":
+  digitoCurp(v)!==+v[17]?"El último dígito no cuadra con el resto: revisa que esté bien escrita.":null,
+ fecha_nacimiento:v=>fechaValida(v)?null:"Escríbela como DD/MM/AAAA, por ejemplo 04/03/2005.",
+ sexo:v=>/^[HM]$/.test(v)?null:"Escribe H (hombre) o M (mujer).",
+ clave_elector:v=>/^[A-Z]{6}\d{8}[HM]\d{3}$/.test(v)?null:"Son 18 caracteres: 6 letras, 8 números, H o M y 3 números.",
+};
+const limpio=v=>v.trim().replace(/\s+/g," ").toUpperCase();
+function actualizar(div){
+ const k=div.dataset.k,c=CAMPOS[k],inp=div.querySelector(".valor"),v=limpio(inp.value),orig=limpio(c.original);
+ const err=v&&FORMATO[k]?FORMATO[k](v):null;
+ c.estado=err?"invalido":v===orig?(c.confirmado?(v?"confirmado":"vacio"):c.inicial)
+  :v?(orig?"corregido":"escrito"):(c.confirmado?"vacio":"no_detectado");
+ const [cls,txt]=BADGE[c.estado],b=div.querySelector(".estado");b.className=`badge estado ${cls}`;b.textContent=txt;
+ inp.classList.toggle("is-invalid",c.estado==="invalido");inp.classList.toggle("revisar",c.estado==="revisar");
+ inp.classList.toggle("faltante",c.estado==="no_detectado");
+ const conf=div.querySelector(".confirmar");conf.classList.toggle("d-none",!["revisar","no_detectado"].includes(c.estado));
+ conf.textContent=c.estado==="no_detectado"?"No aplica":"Está bien";
+ div.querySelector(".deshacer").classList.toggle("d-none",v===orig);
+ const e=div.querySelector(".error");e.textContent=err||"";e.classList.toggle("d-none",!err);
+}
+function resumen(){
+ const n=Object.values(CAMPOS).filter(c=>PENDIENTE.has(c.estado)).length,p=$("pendientes");
+ p.className=`alert py-2 small ${n?"alert-warning":"alert-success"}`;
+ p.textContent=n?`Te falta revisar ${n} ${n===1?"dato":"datos"}: los marcados en amarillo o rojo.`:"Listo: ya revisaste todos los datos. Puedes copiarlos.";
+ return n;
+}
+function pintarResultado(details){
+ CAMPOS={};
+ $("fieldsResult").innerHTML=Object.entries(details).map(([k,i],n)=>{
+  CAMPOS[k]={original:i.value??"",inicial:i.status,estado:i.status,confirmado:false};
+  const conf=i.confidence!=null?`Seguridad de la lectura: ${Math.round(i.confidence*100)}%`:"";
+  return `<div class="campo mb-3" data-k="${esc(k)}">
+   <div class="d-flex justify-content-between align-items-center mb-1">
+    <label class="form-label fw-semibold mb-0" for="v${n}">${esc(ETIQUETA[k]||k)}</label><span class="badge estado"></span></div>
+   <div class="input-group">
+    <input id="v${n}" class="form-control valor" value="${esc(i.value??"")}" placeholder="Escríbelo como viene en el documento" autocomplete="off" spellcheck="false">
+    <button type="button" class="btn btn-outline-success confirmar"></button>
+    <button type="button" class="btn btn-outline-secondary deshacer" title="Volver a lo que se leyó del documento">Deshacer</button></div>
+   <div class="small text-danger error d-none"></div>
+   <div class="small text-muted">${esc(i.note||"")}${i.note&&conf?" · ":""}${conf}</div></div>`}).join("");
+ document.querySelectorAll("#fieldsResult .campo").forEach(actualizar);resumen();
+}
+$("fieldsResult").addEventListener("input",e=>{const div=e.target.closest(".campo");if(!div)return;
+ CAMPOS[div.dataset.k].confirmado=false;actualizar(div);resumen()});
+$("fieldsResult").addEventListener("click",e=>{const div=e.target.closest(".campo");if(!div)return;const c=CAMPOS[div.dataset.k];
+ if(e.target.classList.contains("confirmar"))c.confirmado=true;
+ else if(e.target.classList.contains("deshacer")){div.querySelector(".valor").value=c.original;c.confirmado=false}
+ else return;
+ actualizar(div);resumen()});
 $("processBtn").addEventListener("click",async()=>{
  const fields=[...document.querySelectorAll(".field-check:checked")].map(c=>c.value);
  if(!fields.length)return mostrar("formError","Elige al menos un dato para extraer.");
@@ -111,10 +177,7 @@ $("processBtn").addEventListener("click",async()=>{
   const motor=Object.entries(MOTOR).find(([k])=>(d.engine||"").startsWith(k));
   $("meta").textContent=`Seguridad de la lectura: ${Math.round(d.confidence*100)}%`+(motor?` · Leído desde el ${motor[1]}`:"");
   $("warnings").innerHTML=d.warnings.map(w=>`<div class="alert alert-warning py-2">${esc(w)}</div>`).join("");
-  $("fieldsResult").innerHTML=Object.entries(d.details).map(([k,i])=>{const [cls,txt]=BADGE[i.status];
-   return `<div class="mb-2"><span class="badge ${cls} me-2">${txt}</span><strong>${esc(ETIQUETA[k]||k)}:</strong> ${i.value?esc(i.value):'<span class="text-muted">—</span>'}
-   ${i.confidence!=null?`<small class="text-muted">(${Math.round(i.confidence*100)}%)</small>`:""}${i.note?`<div class="small text-muted ms-1">${esc(i.note)}</div>`:""}</div>`}).join("");
-  $("fieldsResult").dataset.copia=Object.entries(d.details).map(([k,i])=>`${ETIQUETA[k]||k}: ${i.value??""}`).join("\n");
+  pintarResultado(d.details);
   $("rawText").textContent=d.raw_text||"(No se leyó texto)";
   $("loading").classList.add("d-none");$("results").classList.remove("d-none");
  }catch(err){
@@ -123,7 +186,11 @@ $("processBtn").addEventListener("click",async()=>{
  finally{$("processBtn").disabled=!file}
 });
 $("copyBtn").addEventListener("click",async()=>{const b=$("copyBtn");
- try{await navigator.clipboard.writeText($("fieldsResult").dataset.copia||"");b.textContent="¡Copiado!"}
+ // Se copia lo que hay en pantalla, con tus correcciones
+ const texto=[...document.querySelectorAll("#fieldsResult .campo")]
+  .map(div=>`${ETIQUETA[div.dataset.k]||div.dataset.k}: ${limpio(div.querySelector(".valor").value)}`).join("\n");
+ const n=resumen();
+ try{await navigator.clipboard.writeText(texto);b.textContent=n?`Copiado (faltan ${n} por revisar)`:"¡Copiado!"}
  catch(e){b.textContent="No se pudo copiar"}
  setTimeout(()=>b.textContent="Copiar datos",1800)});
 </script>
