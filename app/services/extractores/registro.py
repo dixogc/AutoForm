@@ -3,10 +3,11 @@ Para agregar un tipo: crear app/services/extractores/<tipo>.py con extraer() y r
 from typing import List
 
 from app.models import ExtractionResult, OcrLine
-from app.services.extractores import curp, ine
+from app.services.extractores import acta, curp, ine
 
 DOCUMENTOS = {
     "curp": {"nombre": "CURP", "campos": curp.CAMPOS, "extraer": curp.extraer},
+    "acta": {"nombre": "Acta de nacimiento", "campos": acta.CAMPOS, "extraer": acta.extraer},
     "ine": {"nombre": "INE (credencial para votar)", "extraer": ine.extraer, "campos": [
         ("curp", "CURP"),
         ("nombre", "Nombre(s)"),
