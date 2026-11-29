@@ -15,6 +15,7 @@
  .campo .valor.faltante{border-color:#dc3545}
  .leyenda li{display:flex;gap:.6rem;align-items:baseline;margin-bottom:.35rem}
  .leyenda .badge{min-width:7.5rem;flex-shrink:0}
+ .campo .copiar{font-size:.8rem;text-decoration:none}
  dialog.aviso{max-width:720px;width:92%;border:none;border-radius:16px;padding:0;box-shadow:0 10px 40px rgba(0,0,0,.25)}
  dialog.aviso::backdrop{background:rgba(0,0,0,.4)}
  dialog.aviso h6{margin-top:1rem}
@@ -64,6 +65,7 @@
       <li><span class="badge bg-danger">No encontrado</span><span>Escribir el dato tal como aparece en el documento, o presionar <b>No aplica</b> si el documento no lo incluye.</span></li>
      </ul>
      <p class="mb-1">Cualquier dato puede corregirse escribiendo sobre él; <b>Deshacer</b> restaura el valor leído.</p>
+     <p class="mb-1"><b>Copiar</b>, junto a cada dato, copia solo ese valor; <b>Copiar datos</b> copia todos.</p>
     </div>
     <details class="mt-2"><summary class="small text-muted">Texto leído del documento</summary>
      <pre id="rawText" class="small bg-light p-2 rounded mt-2" style="max-height:160px;overflow:auto"></pre></details>
@@ -189,6 +191,7 @@ function actualizar(div){
  const conf=div.querySelector(".confirmar");conf.classList.toggle("d-none",!["revisar","no_detectado"].includes(c.estado));
  conf.textContent=c.estado==="no_detectado"?"No aplica":"Está bien";
  div.querySelector(".deshacer").classList.toggle("d-none",v===orig);
+ div.querySelector(".copiar").classList.toggle("d-none",!v);
  const e=div.querySelector(".error");e.textContent=err||"";e.classList.toggle("d-none",!err);
 }
 function resumen(){
@@ -205,7 +208,8 @@ function pintarResultado(details){
   const conf=i.confidence!=null?`Confianza de la lectura: ${Math.round(i.confidence*100)} %`:"";
   return `<div class="campo mb-3" data-k="${esc(k)}">
    <div class="d-flex justify-content-between align-items-center mb-1">
-    <label class="form-label fw-semibold mb-0" for="v${n}">${esc(ETIQUETA[k]||k)}</label><span class="badge estado"></span></div>
+    <label class="form-label fw-semibold mb-0" for="v${n}">${esc(ETIQUETA[k]||k)}</label>
+    <div class="d-flex align-items-center gap-2"><button type="button" class="btn btn-link btn-sm p-0 copiar" title="Copiar solo este dato">Copiar</button><span class="badge estado"></span></div></div>
    <div class="input-group">
     <input id="v${n}" class="form-control valor" value="${esc(i.value??"")}" placeholder="Escribir tal como aparece en el documento" autocomplete="off" spellcheck="false">
     <button type="button" class="btn btn-outline-success confirmar"></button>
@@ -214,9 +218,17 @@ function pintarResultado(details){
    <div class="small text-muted">${esc(i.note||"")}${i.note&&conf?" · ":""}${conf}</div></div>`}).join("");
  document.querySelectorAll("#fieldsResult .campo").forEach(actualizar);resumen();
 }
+async function copiarCampo(div,b){
+ const v=limpio(div.querySelector(".valor").value);if(!v)return;
+ const pendiente=PENDIENTE.has(CAMPOS[div.dataset.k].estado);
+ try{await navigator.clipboard.writeText(v);b.textContent=pendiente?"Copiado (pendiente de revisión)":"Copiado"}
+ catch(e){b.textContent="No fue posible copiar"}
+ clearTimeout(b._t);b._t=setTimeout(()=>b.textContent="Copiar",1500);
+}
 $("fieldsResult").addEventListener("input",e=>{const div=e.target.closest(".campo");if(!div)return;
  CAMPOS[div.dataset.k].confirmado=false;actualizar(div);resumen()});
 $("fieldsResult").addEventListener("click",e=>{const div=e.target.closest(".campo");if(!div)return;const c=CAMPOS[div.dataset.k];
+ if(e.target.classList.contains("copiar"))return copiarCampo(div,e.target);
  if(e.target.classList.contains("confirmar"))c.confirmado=true;
  else if(e.target.classList.contains("deshacer")){div.querySelector(".valor").value=c.original;c.confirmado=false}
  else return;
