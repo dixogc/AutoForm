@@ -32,7 +32,8 @@ TEXTO_FIJO = ["CLAVE", "NOMBRE", "ENTIDAD DE REGISTRO", "FECHA DE INSCRIPCION", 
               "DE REGISTRO DE POBLACION", "REGISTRO NACIONAL DE POBLACION", "E IDENTIDAD", "SOY MEXICO",
               "PRESENTE", "TRAMITE GRATUITO", "SECRETARIO DE GOBERNACION", "SECRETARIA DE GOBERNACION"]
 NOTA_SIN_VALIDAR = "No coincide con la CURP: compáralo con el documento."
-NOTA_SIN_CURP = "No se encontró la CURP para comprobarlo: compáralo con el documento."
+NOTA_CURP_DUDOSA = "Coincide con la CURP, pero la CURP tiene un carácter mal leído: compáralo con el documento."
+NOTA_SIN_CURP ="No se encontró la CURP para comprobarlo: compáralo con el documento."
 
 
 def _sin_etiqueta(txt: str) -> str:
@@ -82,7 +83,7 @@ def extraer(lines: List[OcrLine], requested_fields: List[str], engine: str = "")
     encontrado = validado or _nombre_tras_etiqueta(lines)
     (nombres, ap1, ap2), nom_sc = encontrado if encontrado else ((None, None, None), None)
     nom_ok = bool(validado) and curp_ok
-    nom_nota = None if nom_ok else (NOTA_SIN_CURP if not curp else NOTA_SIN_VALIDAR)
+    nom_nota = None if nom_ok else (NOTA_SIN_CURP if not curp else NOTA_CURP_DUDOSA if validado else NOTA_SIN_VALIDAR)
 
     # --- Datos que vienen dentro de la CURP
     fecha = fecha_de_curp(curp)

@@ -27,7 +27,8 @@ def persona(rng):
     letras, consonantes = codigo_nombre(nom, pat, mat)   # reglas de RENAPO (JOSE LUIS -> LUIS, etc.)
     c17 = f"{letras}{y%100:02d}{m:02d}{d:02d}{sexo}{est}{consonantes}" + ("0" if y < 2000 else "A")
     curp = c17 + str(digito_verificador_curp(c17))
-    letras = (cons(pat) + cons(mat) + cons(pn) + pat[0] + mat[0] + pn[0])[:6]
+    # De cada parte, inicial + 1a consonante interna (HERNANDEZ GARCIA DIANA -> HRGRDN, como la credencial real)
+    letras = pat[0] + cons(pat) + mat[0] + cons(mat) + pn[0] + cons(pn)
     clave = f"{letras}{y%100:02d}{m:02d}{d:02d}{rng.randint(1,32):02d}{sexo}{rng.randint(100,999)}"
     return dict(apellido_paterno=pat, apellido_materno=mat, nombre=nom, curp=curp, clave_elector=clave,
                 fecha_nacimiento=f"{d:02d}/{m:02d}/{y}", sexo=sexo)
