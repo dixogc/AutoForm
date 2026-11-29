@@ -31,9 +31,9 @@ TEXTO_FIJO = ["CLAVE", "NOMBRE", "ENTIDAD DE REGISTRO", "FECHA DE INSCRIPCION", 
               "ESTADOS UNIDOS MEXICANOS", "SEGOB", "CONSTANCIA DE LA CLAVE UNICA", "DIRECCION GENERAL DEL",
               "DE REGISTRO DE POBLACION", "REGISTRO NACIONAL DE POBLACION", "E IDENTIDAD", "SOY MEXICO",
               "PRESENTE", "TRAMITE GRATUITO", "SECRETARIO DE GOBERNACION", "SECRETARIA DE GOBERNACION"]
-NOTA_SIN_VALIDAR = "No coincide con la CURP: compáralo con el documento."
-NOTA_CURP_DUDOSA = "Coincide con la CURP, pero la CURP tiene un carácter mal leído: compáralo con el documento."
-NOTA_SIN_CURP ="No se encontró la CURP para comprobarlo: compáralo con el documento."
+NOTA_SIN_VALIDAR = "No coincide con la CURP. Comparar con el documento."
+NOTA_CURP_DUDOSA = "Coincide con la CURP, pero la CURP tiene un carácter mal leído. Comparar con el documento."
+NOTA_SIN_CURP ="No se encontró la CURP para verificarlo. Comparar con el documento."
 
 
 def _sin_etiqueta(txt: str) -> str:

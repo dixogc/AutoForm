@@ -45,7 +45,7 @@ def decodificar(image_bytes: bytes) -> np.ndarray:
     # imdecode ya aplica la rotación EXIF de las fotos de celular
     img = cv2.imdecode(np.frombuffer(image_bytes, np.uint8), cv2.IMREAD_COLOR)
     if img is None:
-        raise ValueError("No pudimos abrir la imagen; puede estar dañada o en un formato no compatible (usa JPG o PNG).")
+        raise ValueError("No fue posible abrir la imagen; puede estar dañada o en un formato no compatible (se aceptan JPG y PNG).")
     return img
 
 

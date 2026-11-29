@@ -56,9 +56,9 @@ _FIN_DOCUMENTO = re.compile(r"ANOTACIONES|CERTIFICACION|OBSERVACIONES")
 # Otras formas de escribir la entidad en el lugar de nacimiento
 ALIAS_ENTIDAD = {"DF": {"DISTRITO FEDERAL", "CDMX"}, "MC": {"MEXICO"}, "NE": {"EXTRANJERO"}}
 
-NOTA_SIN_VALIDAR = "No coincide con la CURP: compáralo con el acta."
-NOTA_SIN_CURP = "No se encontró la CURP para comprobarlo: compáralo con el acta."
-NOTA_CURP_DUDOSA = "La CURP no pasó la verificación: compáralo con el acta."
+NOTA_SIN_VALIDAR = "No coincide con la CURP. Comparar con el acta."
+NOTA_SIN_CURP = "No se encontró la CURP para verificarlo. Comparar con el acta."
+NOTA_CURP_DUDOSA = "La CURP no pasó la verificación. Comparar con el acta."
 
 Valor = Tuple[str, float]   # (texto, confianza)
 
@@ -298,9 +298,9 @@ def extraer(lines: List[OcrLine], requested_fields: List[str], engine: str = "")
             n, a1, a2, sc, ok, nota = _nombre_de_bloque(bloque, pc, pc_ok)
             if not pc and a1:
                 ok = bool(nom_ok and apellido_hijo and a1 == apellido_hijo)
-                nota = None if ok else f"No se pudo comprobar con el {cual} apellido de la persona: compáralo con el acta."
+                nota = None if ok else f"No se pudo verificar con el {cual} apellido de la persona registrada. Comparar con el acta."
                 if ok and not (n and a2):   # sin CURP no hay cómo saber si falta una parte: que lo vea el usuario
-                    ok, nota = False, "Falta el nombre o el segundo apellido: compáralo con el acta."
+                    ok, nota = False, "Falta el nombre o el segundo apellido. Comparar con el acta."
             return info(_completo(n, a1, a2), sc, ok, nota)
         return f
 
@@ -334,7 +334,7 @@ def extraer(lines: List[OcrLine], requested_fields: List[str], engine: str = "")
             ok = _lugar_coincide(lugar, curp[11:13])
             nota = None if ok else f"No coincide con la entidad de la CURP ({ENTIDADES.get(curp[11:13])})."
             if ok and "," not in lugar:     # el acta trae municipio y entidad; si solo hay uno, falta algo
-                ok, nota = False, "Solo se leyó una parte (falta el municipio o la entidad): compáralo con el acta."
+                ok, nota = False, "Solo se leyó una parte (falta el municipio o la entidad). Comparar con el acta."
             return info(lugar, impreso[1], ok and curp_ok, nota)
         if curp and curp[11:13] in ENTIDADES:
             return info(ENTIDADES[curp[11:13]], curp_sc, curp_ok, "Solo la entidad, tomada de la CURP.")

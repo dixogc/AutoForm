@@ -13,35 +13,41 @@
  .campo .valor::placeholder{text-transform:none}
  .campo .valor.revisar{border-color:#ffc107;background:#fffbea}
  .campo .valor.faltante{border-color:#dc3545}
+ .leyenda li{display:flex;gap:.6rem;align-items:baseline;margin-bottom:.35rem}
+ .leyenda .badge{min-width:7.5rem;flex-shrink:0}
+ dialog.aviso{max-width:720px;width:92%;border:none;border-radius:16px;padding:0;box-shadow:0 10px 40px rgba(0,0,0,.25)}
+ dialog.aviso::backdrop{background:rgba(0,0,0,.4)}
+ dialog.aviso h6{margin-top:1rem}
 </style>
 </head>
 <body>
 <div class="container py-5">
- <div id="status" class="alert alert-secondary py-2 text-center">Conectando con AutoForm…</div>
+ <div id="status" class="alert alert-danger py-2 text-center d-none" role="alert"></div>
  <div class="text-center mb-5"><h1 class="fw-bold text-primary">AutoForm</h1>
-  <p class="text-muted fs-5 mb-0">Sube un documento y te mostramos sus datos listos para revisar.</p></div>
+  <p class="text-muted fs-5 mb-0">Extracción de datos de documentos oficiales para su revisión y captura.</p></div>
  <div class="row g-4">
   <div class="col-lg-5"><div class="card p-4 h-100">
-   <h5 class="mb-3">1. ¿Qué documento es?</h5>
+   <h5 class="mb-3">1. Tipo de documento</h5>
    <select id="tipoSelect" class="form-select mb-4"><option value="">Cargando tipos de documento…</option></select>
-   <h5 class="mb-3">2. Sube tu documento</h5>
+   <h5 class="mb-3">2. Archivo</h5>
    <input type="file" id="imageInput" class="form-control mb-2" accept="image/*,application/pdf">
-   <div class="form-text mb-2">Foto (JPG o PNG) o PDF, de hasta 10 MB.</div>
+   <div class="form-text mb-2">Formatos aceptados: JPG, PNG o PDF (máximo 10 MB).</div>
+   <p class="small text-muted fw-semibold mb-1">Recomendaciones:</p>
    <ul class="tips small text-muted ps-3 mb-3">
-    <li>Si tienes el <b>PDF original</b> (por ejemplo, la CURP descargada de internet), úsalo: se lee mucho mejor que una foto.</li>
-    <li>Si tomas una foto: que se vea el documento completo, de frente, plano y con buena luz, sin reflejos.</li>
+    <li>Si se cuenta con el <b>PDF original</b> (por ejemplo, la CURP descargada de gob.mx), es preferible usarlo: se lee con mayor precisión que una fotografía.</li>
+    <li>En fotografías, el documento debe verse completo, de frente, sobre una superficie plana, con buena iluminación y sin reflejos.</li>
    </ul>
    <div id="previewBox" class="text-center mb-3 d-none"></div>
-   <h5 class="mb-3">3. ¿Qué datos necesitas?</h5>
+   <h5 class="mb-3">3. Datos a extraer</h5>
    <div class="row g-2 mb-4" id="checks"></div>
    <div id="formError" class="alert alert-warning py-2 d-none"></div>
    <button id="processBtn" class="btn btn-primary w-100" disabled>Leer documento</button>
   </div></div>
   <div class="col-lg-7"><div class="card p-4 h-100">
-   <h5 class="mb-3">4. Revisa los datos</h5>
+   <h5 class="mb-3">4. Revisión de datos</h5>
    <div id="loading" class="text-center py-5 d-none"><div class="spinner-border text-primary"></div>
-    <p class="mt-3 mb-0">Leyendo tu documento…</p>
-    <p class="small text-muted">Puede tardar unos segundos. La primera vez del día tarda un poco más.</p></div>
+    <p class="mt-3 mb-0">Procesando el documento…</p>
+    <p class="small text-muted">El proceso puede tardar unos segundos. La primera lectura del día tarda más.</p></div>
    <div id="errorBox" class="alert alert-danger d-none"></div>
    <div id="results" class="d-none">
     <div class="d-flex justify-content-between align-items-center mb-3">
@@ -50,18 +56,63 @@
     <div id="warnings"></div>
     <div id="pendientes" class="alert py-2 small"></div>
     <div id="fieldsResult" class="bg-light p-3 rounded"></div>
-    <p class="small text-muted mt-3 mb-1">
-     <span class="badge bg-success">Correcto</span> leído con seguridad ·
-     <span class="badge bg-warning text-dark">Revísalo</span> compáralo con el documento; si está bien, presiona <b>Está bien</b> ·
-     <span class="badge bg-danger">No encontrado</span> escríbelo, o presiona <b>No aplica</b> si el documento no lo trae.
-     Puedes corregir cualquier dato escribiendo sobre él.</p>
-    <details class="mt-2"><summary class="small text-muted">Ver el texto que se leyó del documento</summary>
+    <div class="small text-muted mt-3">
+     <p class="fw-semibold mb-2">Significado de los estados</p>
+     <ul class="leyenda list-unstyled mb-2">
+      <li><span class="badge bg-success">Correcto</span><span>Dato leído y verificado. No requiere acción.</span></li>
+      <li><span class="badge bg-warning text-dark">Por revisar</span><span>Comparar con el documento. Si es correcto, presionar <b>Está bien</b>.</span></li>
+      <li><span class="badge bg-danger">No encontrado</span><span>Escribir el dato tal como aparece en el documento, o presionar <b>No aplica</b> si el documento no lo incluye.</span></li>
+     </ul>
+     <p class="mb-1">Cualquier dato puede corregirse escribiendo sobre él; <b>Deshacer</b> restaura el valor leído.</p>
+    </div>
+    <details class="mt-2"><summary class="small text-muted">Texto leído del documento</summary>
      <pre id="rawText" class="small bg-light p-2 rounded mt-2" style="max-height:160px;overflow:auto"></pre></details>
    </div>
-   <div id="placeholder" class="text-center text-muted py-5">Aquí aparecerán los datos de tu documento.</div>
+   <div id="placeholder" class="text-center text-muted py-5">Los datos extraídos aparecerán aquí.</div>
   </div></div>
  </div>
+ <footer class="text-center small text-muted mt-4">
+  AutoForm no almacena los documentos ni los datos extraídos. ·
+  <a href="#" id="avisoLink">Aviso de privacidad</a>
+ </footer>
 </div>
+
+<!-- Aviso de privacidad. Si cambia el funcionamiento, actualizarlo: "solo acepta conexiones desde el mismo equipo"
+     depende de HOST=127.0.0.1 y "no guarda nada" deja de ser cierto si se agrega almacenamiento. -->
+<dialog id="aviso" class="aviso" aria-labelledby="avisoTitulo">
+ <div class="p-4">
+  <div class="d-flex justify-content-between align-items-start">
+   <h5 id="avisoTitulo" class="mb-0">Aviso de privacidad</h5>
+   <button type="button" class="btn-close" id="avisoCerrar" aria-label="Cerrar"></button></div>
+  <div class="small" style="max-height:65vh;overflow:auto">
+   <h6>Sobre AutoForm</h6>
+   <p>AutoForm es un prototipo académico que lee documentos oficiales mexicanos (CURP, credencial para votar y acta de nacimiento) y extrae sus datos para que la persona que captura los revise antes de usarlos en un formulario.</p>
+   <h6>Datos que se tratan</h6>
+   <ul class="ps-3">
+    <li><b>CURP:</b> nombre, apellidos, CURP, fecha de nacimiento, sexo y entidad de nacimiento.</li>
+    <li><b>Credencial para votar:</b> nombre, apellidos, CURP, fecha de nacimiento, sexo y clave de elector.</li>
+    <li><b>Acta de nacimiento:</b> nombre, apellidos, CURP, fecha y lugar de nacimiento, sexo y nombres del padre y de la madre.</li>
+   </ul>
+   <p>El documento se procesa completo, por lo que puede contener otros datos visibles (por ejemplo, domicilio o fotografía). El texto leído puede consultarse en pantalla, pero solo se extraen los datos seleccionados.</p>
+   <h6>Finalidad</h6>
+   <p>Los datos se usan únicamente para mostrarlos en pantalla, permitir su revisión y corrección, y facilitar que el usuario los copie al formulario correspondiente. No se utilizan para ningún otro fin, como estadísticas, publicidad o entrenamiento de sistemas.</p>
+   <h6>Procesamiento</h6>
+   <p>La lectura se realiza en el equipo donde se ejecuta AutoForm. El reconocimiento de texto funciona sin enviar el documento a servicios externos. De forma predeterminada, AutoForm solo acepta conexiones desde el mismo equipo.</p>
+   <h6>Conservación</h6>
+   <p>AutoForm no almacena los documentos ni los datos extraídos. El archivo se procesa en memoria y se descarta al terminar la lectura; los datos mostrados en pantalla desaparecen al recargar o cerrar la página.</p>
+   <h6>Transferencias</h6>
+   <p>AutoForm no envía documentos ni datos a terceros. Los datos solo salen de la herramienta cuando el usuario los copia mediante «Copiar datos»; a partir de ese momento, su manejo es responsabilidad de quien los copió.</p>
+   <h6>Exactitud de los datos</h6>
+   <p>El reconocimiento automático puede cometer errores. Por ello, cada dato muestra un estado (Correcto, Por revisar o No encontrado) y puede corregirse antes de copiarse. La revisión final corresponde siempre al usuario.</p>
+   <h6>Recomendaciones de uso</h6>
+   <ul class="ps-3 mb-0">
+    <li>Cargar documentos solo con la autorización de su titular.</li>
+    <li>Usar AutoForm en un equipo de confianza y no dejar datos visibles en pantalla sin supervisión.</li>
+    <li>Después de pegar los datos en el formulario, copiar cualquier otro texto para no dejarlos en el portapapeles.</li>
+   </ul>
+  </div>
+ </div>
+</dialog>
 <script>
 let DOCS=[],ETIQUETA={};   // tipos de documento y sus campos, vienen de /documentos
 const MOTOR={"pdf-texto":"texto del PDF",paddle:"lectura de la imagen",tesseract:"lectura de la imagen (modo básico)"};
@@ -69,6 +120,9 @@ const MAX_MB=10;
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const mostrar=(id,msg)=>{const el=$(id);if(msg){el.textContent=msg;el.classList.remove("d-none")}else el.classList.add("d-none")};
+$("avisoLink").addEventListener("click",e=>{e.preventDefault();$("aviso").showModal()});
+$("avisoCerrar").addEventListener("click",()=>$("aviso").close());
+$("aviso").addEventListener("click",e=>{if(e.target===$("aviso"))$("aviso").close()});   // clic fuera del aviso
 function pintarCampos(){
  const doc=DOCS.find(d=>d.tipo===$("tipoSelect").value);
  ETIQUETA=Object.fromEntries((doc?.campos||[]).map(c=>[c.clave,c.etiqueta]));
@@ -78,18 +132,19 @@ async function cargarDocumentos(){
  try{const r=await fetch("/documentos");if(!r.ok)throw 0;DOCS=await r.json();
   $("tipoSelect").innerHTML=DOCS.map(d=>`<option value="${esc(d.tipo)}">${esc(d.nombre)}</option>`).join("");pintarCampos()}
  catch(e){$("tipoSelect").innerHTML='<option value="">No disponible</option>';
-  mostrar("formError","AutoForm está corriendo una versión anterior. Ciérralo (Ctrl+C en su ventana) y vuelve a abrirlo con run.cmd; luego recarga esta página.")}
+  if(e instanceof TypeError)return;   // sin conexión: ya lo explica el aviso de arriba
+  mostrar("formError","AutoForm se está ejecutando con una versión anterior. Cerrarlo (Ctrl+C en su ventana), volver a abrirlo con run.cmd y recargar esta página.")}
 }
 $("tipoSelect").addEventListener("change",()=>{pintarCampos();$("results").classList.add("d-none");$("placeholder").classList.remove("d-none")});
 let file=null,previewUrl=null;
 const DIRECTO=location.protocol==="file:";
+// Solo se muestra si hay un problema de conexión; cuando todo funciona no ocupa espacio
 async function comprobar(){
  const st=$("status");
- if(DIRECTO){st.className="alert alert-danger py-2 text-center";
-  st.innerHTML="Abriste esta página directamente desde la carpeta, y así no funciona. Inicia AutoForm con <code>run.cmd</code> y entra a <b>http://127.0.0.1:8000</b>.";return}
- try{const r=await fetch("/health");if(!r.ok)throw 0;
-  st.className="alert alert-success py-2 text-center";st.textContent="Todo listo para leer documentos."}
- catch(e){st.className="alert alert-danger py-2 text-center";st.innerHTML="AutoForm no está encendido. Inícialo con <code>run.cmd</code> y vuelve a cargar esta página."}
+ if(DIRECTO){st.classList.remove("d-none");
+  st.innerHTML="Esta página se abrió directamente desde la carpeta y así no funciona. Iniciar AutoForm con <code>run.cmd</code> y entrar a <b>http://127.0.0.1:8000</b>.";return}
+ try{const r=await fetch("/health");if(!r.ok)throw 0;st.classList.add("d-none")}
+ catch(e){st.classList.remove("d-none");st.innerHTML="AutoForm no está en ejecución. Iniciarlo con <code>run.cmd</code> y recargar esta página."}
 }
 comprobar();if(!DIRECTO)cargarDocumentos();
 $("imageInput").addEventListener("change",e=>{
@@ -97,16 +152,16 @@ $("imageInput").addEventListener("change",e=>{
  if(previewUrl)URL.revokeObjectURL(previewUrl);previewUrl=null;box.classList.add("d-none");box.innerHTML="";
  if(!file){$("processBtn").disabled=true;return}
  const esPdf=file.type==="application/pdf";
- if(!esPdf&&!file.type.startsWith("image/")){mostrar("formError","Ese tipo de archivo no se puede leer. Elige una foto (JPG o PNG) o un PDF.");file=null;$("processBtn").disabled=true;return}
- if(file.size>MAX_MB*1024*1024){mostrar("formError",`El archivo pesa más de ${MAX_MB} MB. Prueba con una foto de menor resolución o un PDF más ligero.`);file=null;$("processBtn").disabled=true;return}
+ if(!esPdf&&!file.type.startsWith("image/")){mostrar("formError","Tipo de archivo no compatible. Se aceptan fotografías (JPG o PNG) y PDF.");file=null;$("processBtn").disabled=true;return}
+ if(file.size>MAX_MB*1024*1024){mostrar("formError",`El archivo excede el límite de ${MAX_MB} MB. Usar una fotografía de menor resolución o un PDF más ligero.`);file=null;$("processBtn").disabled=true;return}
  previewUrl=URL.createObjectURL(file);
  box.innerHTML=esPdf
   ?`<object class="preview" data="${previewUrl}" type="application/pdf"><p class="text-muted small">📄 ${esc(file.name)}</p></object>`
   :`<img class="preview" src="${previewUrl}" alt="Vista previa del documento">`;
  box.classList.remove("d-none");$("processBtn").disabled=DIRECTO});
-// --- Datos editables: el OCR propone, tú confirmas -------------------------------------------
-const BADGE={ok:["bg-success","Correcto"],revisar:["bg-warning text-dark","Revísalo"],no_detectado:["bg-danger","No encontrado"],
- confirmado:["bg-success","Revisado por ti"],corregido:["bg-primary","Corregido por ti"],escrito:["bg-primary","Escrito por ti"],
+// --- Datos editables: el OCR propone, el usuario confirma -------------------------------------
+const BADGE={ok:["bg-success","Correcto"],revisar:["bg-warning text-dark","Por revisar"],no_detectado:["bg-danger","No encontrado"],
+ confirmado:["bg-success","Revisado"],corregido:["bg-primary","Corregido"],escrito:["bg-primary","Capturado"],
  vacio:["bg-secondary","Sin dato"],invalido:["bg-danger","Formato no válido"]};
 const PENDIENTE=new Set(["revisar","no_detectado","invalido"]);
 let CAMPOS={};   // clave -> {original, inicial (estado que dio el OCR), estado, confirmado}
@@ -114,13 +169,13 @@ const ALFABETO="0123456789ABCDEFGHIJKLMNÑOPQRSTUVWXYZ";
 const digitoCurp=c=>{let s=0;for(let i=0;i<17;i++)s+=ALFABETO.indexOf(c[i])*(18-i);return(10-s%10)%10};
 const fechaValida=t=>{const m=/^(\d{2})\/(\d{2})\/(\d{4})$/.exec(t);if(!m)return false;
  const d=new Date(+m[3],m[2]-1,+m[1]);return d.getDate()===+m[1]&&d.getMonth()===m[2]-1&&d.getFullYear()===+m[3]};
-// Revisión de formato mientras escribes (mismas reglas que el servidor): devuelve el error o null
+// Revisión de formato mientras se escribe (mismas reglas que el servidor): devuelve el error o null
 const FORMATO={
  curp:v=>!/^[A-Z][AEIOUX][A-Z]{2}\d{6}[HMX][A-Z]{2}[B-DF-HJ-NP-TV-Z]{3}[A-Z\d]\d$/.test(v)?"No tiene el formato de una CURP (18 letras y números).":
-  digitoCurp(v)!==+v[17]?"El último dígito no cuadra con el resto: revisa que esté bien escrita.":null,
- fecha_nacimiento:v=>fechaValida(v)?null:"Escríbela como DD/MM/AAAA, por ejemplo 04/03/2005.",
- sexo:v=>/^[HM]$/.test(v)?null:"Escribe H (hombre) o M (mujer).",
- clave_elector:v=>/^[A-Z]{6}\d{8}[HM]\d{3}$/.test(v)?null:"Son 18 caracteres: 6 letras, 8 números, H o M y 3 números.",
+  digitoCurp(v)!==+v[17]?"El dígito verificador no corresponde con el resto de la CURP. Verificar que esté bien escrita.":null,
+ fecha_nacimiento:v=>fechaValida(v)?null:"Formato esperado: DD/MM/AAAA (por ejemplo, 04/03/2005).",
+ sexo:v=>/^[HM]$/.test(v)?null:"Valores válidos: H (hombre) o M (mujer).",
+ clave_elector:v=>/^[A-Z]{6}\d{8}[HM]\d{3}$/.test(v)?null:"Formato esperado: 6 letras, 8 números, H o M y 3 números (18 caracteres).",
 };
 const limpio=v=>v.trim().replace(/\s+/g," ").toUpperCase();
 function actualizar(div){
@@ -139,21 +194,22 @@ function actualizar(div){
 function resumen(){
  const n=Object.values(CAMPOS).filter(c=>PENDIENTE.has(c.estado)).length,p=$("pendientes");
  p.className=`alert py-2 small ${n?"alert-warning":"alert-success"}`;
- p.textContent=n?`Te falta revisar ${n} ${n===1?"dato":"datos"}: los marcados en amarillo o rojo.`:"Listo: ya revisaste todos los datos. Puedes copiarlos.";
+ p.textContent=n?`${n===1?"Queda 1 dato pendiente":`Quedan ${n} datos pendientes`} de revisión (marcados en amarillo o rojo).`
+  :"Revisión completa. Los datos están listos para copiarse.";
  return n;
 }
 function pintarResultado(details){
  CAMPOS={};
  $("fieldsResult").innerHTML=Object.entries(details).map(([k,i],n)=>{
   CAMPOS[k]={original:i.value??"",inicial:i.status,estado:i.status,confirmado:false};
-  const conf=i.confidence!=null?`Seguridad de la lectura: ${Math.round(i.confidence*100)}%`:"";
+  const conf=i.confidence!=null?`Confianza de la lectura: ${Math.round(i.confidence*100)} %`:"";
   return `<div class="campo mb-3" data-k="${esc(k)}">
    <div class="d-flex justify-content-between align-items-center mb-1">
     <label class="form-label fw-semibold mb-0" for="v${n}">${esc(ETIQUETA[k]||k)}</label><span class="badge estado"></span></div>
    <div class="input-group">
-    <input id="v${n}" class="form-control valor" value="${esc(i.value??"")}" placeholder="Escríbelo como viene en el documento" autocomplete="off" spellcheck="false">
+    <input id="v${n}" class="form-control valor" value="${esc(i.value??"")}" placeholder="Escribir tal como aparece en el documento" autocomplete="off" spellcheck="false">
     <button type="button" class="btn btn-outline-success confirmar"></button>
-    <button type="button" class="btn btn-outline-secondary deshacer" title="Volver a lo que se leyó del documento">Deshacer</button></div>
+    <button type="button" class="btn btn-outline-secondary deshacer" title="Restaurar el valor leído del documento">Deshacer</button></div>
    <div class="small text-danger error d-none"></div>
    <div class="small text-muted">${esc(i.note||"")}${i.note&&conf?" · ":""}${conf}</div></div>`}).join("");
  document.querySelectorAll("#fieldsResult .campo").forEach(actualizar);resumen();
@@ -167,31 +223,31 @@ $("fieldsResult").addEventListener("click",e=>{const div=e.target.closest(".camp
  actualizar(div);resumen()});
 $("processBtn").addEventListener("click",async()=>{
  const fields=[...document.querySelectorAll(".field-check:checked")].map(c=>c.value);
- if(!fields.length)return mostrar("formError","Elige al menos un dato para extraer.");
+ if(!fields.length)return mostrar("formError","Seleccionar al menos un dato para extraer.");
  mostrar("formError");mostrar("errorBox");
  $("placeholder").classList.add("d-none");$("results").classList.add("d-none");$("loading").classList.remove("d-none");$("processBtn").disabled=true;
  const fd=new FormData();fd.append("file",file);fd.append("fields",JSON.stringify(fields));fd.append("tipo",$("tipoSelect").value);
  try{
   const res=await fetch("/extract",{method:"POST",body:fd});const d=await res.json();
-  if(!res.ok)throw new Error(typeof d.detail==="string"?d.detail:"No pudimos leer el documento. Inténtalo de nuevo.");
+  if(!res.ok)throw new Error(typeof d.detail==="string"?d.detail:"No fue posible leer el documento. Intentar de nuevo.");
   const motor=Object.entries(MOTOR).find(([k])=>(d.engine||"").startsWith(k));
-  $("meta").textContent=`Seguridad de la lectura: ${Math.round(d.confidence*100)}%`+(motor?` · Leído desde el ${motor[1]}`:"");
+  $("meta").textContent=`Confianza de la lectura: ${Math.round(d.confidence*100)} %`+(motor?` · Fuente: ${motor[1]}`:"");
   $("warnings").innerHTML=d.warnings.map(w=>`<div class="alert alert-warning py-2">${esc(w)}</div>`).join("");
   pintarResultado(d.details);
   $("rawText").textContent=d.raw_text||"(No se leyó texto)";
   $("loading").classList.add("d-none");$("results").classList.remove("d-none");
  }catch(err){
-  mostrar("errorBox",err instanceof TypeError?"Se perdió la conexión con AutoForm. Revisa que siga abierto (run.cmd) y vuelve a intentarlo.":err.message);
+  mostrar("errorBox",err instanceof TypeError?"Se perdió la conexión con AutoForm. Verificar que siga en ejecución (run.cmd) e intentar de nuevo.":err.message);
   $("loading").classList.add("d-none");$("placeholder").classList.remove("d-none")}
  finally{$("processBtn").disabled=!file}
 });
 $("copyBtn").addEventListener("click",async()=>{const b=$("copyBtn");
- // Se copia lo que hay en pantalla, con tus correcciones
+ // Se copia lo que hay en pantalla, con las correcciones del usuario
  const texto=[...document.querySelectorAll("#fieldsResult .campo")]
   .map(div=>`${ETIQUETA[div.dataset.k]||div.dataset.k}: ${limpio(div.querySelector(".valor").value)}`).join("\n");
  const n=resumen();
- try{await navigator.clipboard.writeText(texto);b.textContent=n?`Copiado (faltan ${n} por revisar)`:"¡Copiado!"}
- catch(e){b.textContent="No se pudo copiar"}
+ try{await navigator.clipboard.writeText(texto);b.textContent=n?`Copiado (${n} pendiente${n===1?"":"s"})`:"Datos copiados"}
+ catch(e){b.textContent="No fue posible copiar"}
  setTimeout(()=>b.textContent="Copiar datos",1800)});
 </script>
 </body></html>

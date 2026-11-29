@@ -14,9 +14,9 @@ from app.services.extractores.comun import (CLAVE_RE, _Texto, _buscar, _corr_cla
                                             armar_resultado, buscar_curp, fecha_de_curp, info, norm)
 from app.services.extractores.nombre_curp import NOMBRES_COMUNES, coincide_con_curp
 
-NOTA_NOMBRE_CURP = "El nombre no coincide con la CURP: compáralo con el documento."
-NOTA_NOMBRE_CURP_DUDOSA = "Coincide con la CURP, pero la CURP tiene un carácter mal leído: compáralo con el documento."
-NOTA_NOMBRE_SIN_CURP = "No se encontró la CURP para comprobarlo: compáralo con el documento."
+NOTA_NOMBRE_CURP = "El nombre no coincide con la CURP. Comparar con el documento."
+NOTA_NOMBRE_CURP_DUDOSA = "Coincide con la CURP, pero la CURP tiene un carácter mal leído. Comparar con el documento."
+NOTA_NOMBRE_SIN_CURP = "No se encontró la CURP para verificarlo. Comparar con el documento."
 MAX_CANDIDATOS = 25   # renglones con pinta de nombre que se combinan (25^3 = ~15 mil pruebas, instantáneo)
 
 
@@ -89,9 +89,9 @@ def extraer(lines: List[OcrLine], requested_fields: List[str], engine: str = "")
                     ap_pat, ap_mat, nombres = vals
                 elif len(vals) == 2:
                     ap_pat, nombres = vals
-                    nom_nota = "Solo se leyeron 2 renglones: puede ser un único apellido o falta uno."
+                    nom_nota = "Solo se leyeron dos renglones: puede tratarse de un solo apellido o faltar uno."
                 else:
-                    nombres, nom_nota = vals[0], "Solo se leyó 1 renglón; revisar apellidos."
+                    nombres, nom_nota = vals[0], "Solo se leyó un renglón. Revisar los apellidos."
             break
     if not nombres:   # formato con etiquetas explícitas ("APELLIDO PATERNO: ...")
         ap_pat, s1 = _despues_de_etiqueta(lines, r"APELLIDO\s*PATERNO|PRIMER\s*APELLIDO")
@@ -164,11 +164,11 @@ def extraer(lines: List[OcrLine], requested_fields: List[str], engine: str = "")
             if curp[10] in "HM":
                 (revisado if clave[14] == curp[10] else fallas).append("sexo")
         if fallas:
-            nota = f"No cuadra con el nombre o la CURP ({', '.join(fallas)}): compárala con la credencial."
+            nota = f"No corresponde con el nombre o la CURP ({', '.join(fallas)}). Comparar con la credencial."
         elif revisado:
-            nota = f"Coinciden {', '.join(revisado)}. Revisa los 3 últimos números: no hay forma de comprobarlos."
+            nota = f"Coinciden {', '.join(revisado)}. Revisar los 3 últimos números: no es posible verificarlos automáticamente."
         else:
-            nota = "No hay forma de comprobarla: compárala con la credencial."
+            nota = "No es posible verificarla automáticamente. Comparar con la credencial."
         return info(clave, clave_sc, False, nota)
     calculados["clave_elector"] = f_clave
 
